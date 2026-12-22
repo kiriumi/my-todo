@@ -30,13 +30,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 `currentView` により以下を切り替えます。
 
 - **board**（`renderBoard()` / `id="boardView"`） — 全タスクをセクションごとのテーブルで表示。`contenteditable` セルによるインライン編集、行およびセクション単位のドラッグ&ドロップ並び替え、セクションごとの列ソート（`sortStates`）、行/セクションの折り畳み、複数選択（ドラッグハンドルをShift/Ctrl+クリック）による一括移動、行間/セクション間ホバーでの挿入ゾーンを備えます。
-- **todo**（`renderTodo()` / `id="todoView"`） — `week: true` のタスクを `prio` でグループ化したカードリスト表示。独自のドラッグ&ドロップ（`todoOrder`）とインライン編集を持ちます。
+- **todo**（`renderTodo()` / `id="todoView"`） — `week: true` のタスクを `prio` でグループ化したカードリスト表示。独自のドラッグ&ドロップ（`todoOrder`）とインライン編集を持ちます。上部には自由記述の「今月の目標」「今週の目標」（`goals.month` / `goals.week`、`#goalsArea`）があり、入力中のフォーカスを保つため `renderTodo()` の再描画対象外です。
 
 両ビューは同じ `tasks` 配列を読み書きするため、片方での編集は再描画後にもう片方にも反映されます。`switchView()` が表示/非表示の切り替えと、共有の追加ボタン群（`#actionTools`）を現在表示中のビューのフィルタ行へ移動する処理を担います。
 
 ### 永続化
 
-- **自動保存**: `save()` は変更のたびに `{tasks, catOrder, todoOrder, collapsedCats, collapsedPrios, exportName}` を `localStorage`（キー: `STORAGE_KEY` = `um_todo_app_v1`）へシリアライズします。`load()` は起動時にこれを復元し、何も保存されていない場合はサンプルデータ `SEED` にフォールバックします。
+- **自動保存**: `save()` は変更のたびに `{tasks, catOrder, todoOrder, goals, collapsedCats, collapsedPrios, exportName}` を `localStorage`（キー: `STORAGE_KEY` = `um_todo_app_v1`）へシリアライズします。`load()` は起動時にこれを復元し、何も保存されていない場合はサンプルデータ `SEED` にフォールバックします。
 - **バックアップ/復元**: `backupData()` は同じ状態をJSONファイルとしてダウンロードします（`BACKUP_FORMAT: "um_todo_app_backup"`）。`restoreFromFile()` はそのファイル（または生のlocalStorage形式のJSON）を読み込み、確認後に全状態を置き換えます。ブラウザ・PC間でのデータ移行手段はこれのみで、同期機能はありません。
 - **Markdown書き出し**: `exportMarkdown()` は現在表示中のビュー（ボードまたは今週TODO）を `buildBoardMd()` / `buildTodoMd()` 経由で `.md` テーブルとして書き出します。ファイル名は `<月曜日の日付>_<種別>_<exportName>.md` です。
 
