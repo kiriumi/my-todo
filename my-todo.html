@@ -182,6 +182,14 @@
   .insert-zone:hover .plus { opacity: 1; }
 
   /* TODO view */
+  /* 今月・今週の目標（自由記述） */
+  .goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .goal { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 10px 14px; }
+  .goal label { display: block; font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+  .goal textarea { display: block; width: 100%; min-height: 50px; border: none; border-radius: 4px; padding: 3px 5px; background: transparent; color: var(--text); font: inherit; resize: none; overflow: hidden; }
+  .goal textarea:hover { background: rgba(47,111,235,.06); }
+  .goal textarea:focus { outline: 2px solid var(--accent-soft); background: #fff; }
+
   .todo-group { margin-bottom: 20px; }
   .todo-group h3 { font-size: 13px; margin: 0 0 8px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
   .todo-item {
@@ -296,6 +304,11 @@
 
 <main>
   <div id="boardView"></div>
+  <!-- 目標欄は renderTodo() の再描画対象外（入力中のフォーカスを保つため todoView の外に置く） -->
+  <div class="goals" id="goalsArea" style="display:none">
+    <div class="goal"><label for="goalMonth">🎯 今月の目標</label><textarea id="goalMonth" data-goal="month" rows="2" placeholder="今月の目標を入力"></textarea></div>
+    <div class="goal"><label for="goalWeek">📌 今週の目標</label><textarea id="goalWeek" data-goal="week" rows="2" placeholder="今週の目標を入力"></textarea></div>
+  </div>
   <div id="todoView" style="display:none"></div>
 </main>
 
@@ -373,6 +386,7 @@ let insertContext = null; // { category, beforeId } タスク挿入位置
 let collapsedCats = new Set(); // 折り畳み中のセクション名
 let collapsedPrios = new Set(); // 折り畳み中の優先度キー（今週TODO）
 let todoOrder = []; // 今週TODOの表示順（タスクidの配列）。ボードの tasks 配列とは独立。
+let goals = { month: "", week: "" }; // 今月・今週の目標（今週TODOに表示する自由記述）
 let selectedIds = new Set(); // まとめて移動用に選択中のタスクid（永続化しない）
 let lastSelId = null; // Shift範囲選択の起点
 let newCatName = null; // 追加直後で名称未確定のセクション名（その場入力にフォーカスするため）
@@ -405,6 +419,12 @@ function syncDone(t){
   if (!t.done) delete t.prevStatus;
 }
 
+// 保存データ・バックアップの goals を整える（項目が無い旧データは空欄にする）
+function normalizeGoals(g){
+  const str = v => typeof v === "string" ? v : "";
+  return { month: str(g && g.month), week: str(g && g.week) };
+}
+
 function load(){
   const raw = localStorage.getItem(STORAGE_KEY);
   if (raw) {
@@ -416,6 +436,7 @@ function load(){
       collapsedCats = new Set(Array.isArray(s.collapsedCats) ? s.collapsedCats : []);
       collapsedPrios = new Set(Array.isArray(s.collapsedPrios) ? s.collapsedPrios : []);
       todoOrder = Array.isArray(s.todoOrder) ? s.todoOrder : [];
+      goals = normalizeGoals(s.goals);
       normalizeCatOrder();
       normalizeTodoOrder();
       _id = tasks.reduce((m,t)=>Math.max(m,t.id),0);
@@ -434,7 +455,7 @@ function load(){
 }
 function save(){
   localStorage.setItem(STORAGE_KEY, JSON.stringify({
-    tasks, catOrder, todoOrder, collapsedCats: [...collapsedCats], collapsedPrios: [...collapsedPrios], exportName: document.getElementById("exportName").value
+    tasks, catOrder, todoOrder, goals, collapsedCats: [...collapsedCats], collapsedPrios: [...collapsedPrios], exportName: document.getElementById("exportName").value
   }));
 }
 // 実行日の週の月曜日を yyyymmdd 形式で返す（更新日として使用）
@@ -1231,6 +1252,19 @@ function refreshTodoFromBoard(){
   toast(`今週TODOを更新しました（${targets.length}件）`);
 }
 
+// ---- 今月・今週の目標 ----
+function renderGoals(){
+  document.querySelectorAll("#goalsArea textarea").forEach(el=>{
+    el.value = goals[el.dataset.goal];
+    fitGoalHeight(el);
+  });
+}
+// 入力内容の行数に合わせて高さを伸縮する（非表示中は高さを測れないため表示後に呼ぶ）
+function fitGoalHeight(el){
+  el.style.height = "auto";
+  el.style.height = el.scrollHeight + "px";
+}
+
 // ---- レンダリング：今週TODO ----
 function renderTodo(){
   const host = document.getElementById("todoView");
@@ -1491,6 +1525,7 @@ function switchView(v){
   document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active", t.dataset.view===v));
   document.getElementById("boardView").style.display = v==="board"?"":"none";
   document.getElementById("todoView").style.display = v==="todo"?"":"none";
+  document.getElementById("goalsArea").style.display = v==="todo"?"":"none";
   document.getElementById("boardFilters").style.display = v==="board"?"":"none";
   document.getElementById("todoFilters").style.display = v==="todo"?"":"none";
   // 作業追加・セクション追加のボタン群を、表示中ビューのフィルタ行右端へ移動
@@ -1499,7 +1534,7 @@ function switchView(v){
   if (anchor && tools) anchor.appendChild(tools);
   // セクション追加（＋§）は案件状況ボードのみ
   document.getElementById("addCatBtn").style.display = v==="board" ? "" : "none";
-  if (v==="board") renderBoard(); else renderTodo();
+  if (v==="board") renderBoard(); else { renderGoals(); renderTodo(); }
   updateSelectionBar();
 }
 
@@ -1599,6 +1634,11 @@ function buildTodoMd(date){
   const order = {"🔴":0,"🟡":1,"🟢":2,"":3};
   week.sort((a,b)=>order[a.prio]-order[b.prio]);
   let out = `# 今週のTODOリスト（更新: ${date}）\n\n`;
+  // 目標は入力があるものだけ書き出す（行末スペース2つで改行を維持）
+  [["今月の目標", goals.month], ["今週の目標", goals.week]].forEach(([title, text])=>{
+    if (text.trim()) out += `## ${title}\n\n${text.trim().replace(/\n/g, "  \n")}\n\n`;
+  });
+  if (goals.month.trim() || goals.week.trim()) out += `## TODO\n\n`;
   out += `| 完了 | 優先度 | セクション | 分類 | 内容 | 状況 |\n`;
   out += `|------|--------|--------|--------|------|------|\n`;
   for (const t of week){
@@ -1627,6 +1667,7 @@ function backupData(){
       tasks,
       catOrder,
       todoOrder,
+      goals,
       collapsedCats: [...collapsedCats],
       collapsedPrios: [...collapsedPrios],
       exportName: document.getElementById("exportName").value,
@@ -1670,6 +1711,7 @@ function restoreFromFile(file){
     todoOrder = Array.isArray(d.todoOrder) ? d.todoOrder.slice() : [];
     collapsedCats = new Set(Array.isArray(d.collapsedCats) ? d.collapsedCats : []);
     collapsedPrios = new Set(Array.isArray(d.collapsedPrios) ? d.collapsedPrios : []);
+    goals = normalizeGoals(d.goals);
     if (typeof d.exportName === "string") document.getElementById("exportName").value = d.exportName;
     // 整合性を取り直す（未知の分類の補完・週内タスクの並び順・ID採番）
     normalizeCatOrder();
@@ -1739,6 +1781,14 @@ function bindGlobal(){
   document.getElementById("restoreBtn").addEventListener("click", triggerRestore);
   document.getElementById("restoreFile").addEventListener("change", e=>{ restoreFromFile(e.target.files[0]); });
   document.getElementById("exportName").addEventListener("change", save);
+  const goalInputs = document.querySelectorAll("#goalsArea textarea");
+  goalInputs.forEach(el=>el.addEventListener("input", ()=>{
+    goals[el.dataset.goal] = el.value;
+    fitGoalHeight(el);
+    save();
+  }));
+  // 幅が変わると折り返し行数も変わるため高さを取り直す
+  window.addEventListener("resize", ()=>{ if (currentView==="todo") goalInputs.forEach(fitGoalHeight); });
   document.getElementById("overlay").addEventListener("click", e=>{ if(e.target.id==="overlay") closeModal(); });
   document.addEventListener("keydown", e=>{ if(e.key==="Escape") closeModal(); });
 }
